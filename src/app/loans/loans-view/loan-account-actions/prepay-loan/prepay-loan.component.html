@@ -37,7 +37,7 @@
             </div>
 
             <div class="flex-50 r-amount right-label">
-              {{ prepayData.principalPortion | formatNumber }}
+              {{ prepayData?.principalPortion | formatNumber }}
             </div>
 
             <div class="flex-50 mat-body-strong">
@@ -45,7 +45,7 @@
             </div>
 
             <div class="flex-50 r-amount right-label">
-              {{ prepayData.interestPortion | formatNumber }}
+              {{ prepayData?.interestPortion | formatNumber }}
             </div>
 
             <div class="flex-50 mat-body-strong">
@@ -53,7 +53,7 @@
             </div>
 
             <div class="flex-50 r-amount right-label">
-              {{ prepayData.feeChargesPortion | formatNumber }}
+              {{ prepayData?.feeChargesPortion | formatNumber }}
             </div>
 
             <div class="flex-50 mat-body-strong">
@@ -61,7 +61,7 @@
             </div>
 
             <div class="flex-50 r-amount right-label">
-              {{ prepayData.penaltyChargesPortion | formatNumber }}
+              {{ prepayData?.penaltyChargesPortion | formatNumber }}
             </div>
           </div>
 
@@ -141,7 +141,7 @@
           <button
             mat-raised-button
             color="primary"
-            [disabled]="!prepayLoanForm.valid || isSubmitting"
+            [disabled]="!prepayLoanForm.valid || isSubmitting || !isPrepayQuoteReady"
             *mifosxHasPermission="'REPAYMENT_LOAN'"
           >
             {{ 'labels.buttons.Submit' | translate }}

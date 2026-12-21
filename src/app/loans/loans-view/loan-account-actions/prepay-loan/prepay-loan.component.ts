@@ -10,7 +10,8 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { UntypedFormGroup, UntypedFormBuilder, Validators, UntypedFormControl } from '@angular/forms';
-import { distinctUntilChanged, filter, map, switchMap } from 'rxjs/operators';
+import { EMPTY } from 'rxjs';
+import { catchError, distinctUntilChanged, filter, map, switchMap } from 'rxjs/operators';
 
 /** Custom Services */
 import { Dates } from 'app/core/utils/dates';
@@ -65,6 +66,7 @@ export class PrepayLoanComponent extends LoanAccountActionsBaseComponent impleme
   maturityDate: Date | null = null;
   /** Whether the submission request is in flight. */
   isSubmitting = false;
+  isPrepayQuoteReady = true;
 
   /**
    * @param {FormBuilder} formBuilder Form Builder.
@@ -136,16 +138,28 @@ export class PrepayLoanComponent extends LoanAccountActionsBaseComponent impleme
     });
     this.prepayLoanForm
       .get('transactionDate')
-      .valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((transactionDate: string) => {
-        const prepayDate = this.dateUtils.formatDate(transactionDate, this.settingsService.dateFormat);
+      .valueChanges.pipe(
+        switchMap((date: Date | null) => {
+          this.isPrepayQuoteReady = false;
+          this.prepayData = null;
+          this.prepayLoanForm.patchValue({ transactionAmount: null });
+          this.cdr.markForCheck();
 
-        this.loanService.getLoanPrepayLoanActionTemplate(this.loanId, prepayDate).subscribe((response: any) => {
-          this.prepayData = response;
-          this.prepayLoanForm.patchValue({
-            transactionAmount: this.prepayData.amount
-          });
-        });
+          if (!(date instanceof Date) || isNaN(date.getTime())) {
+            return EMPTY;
+          }
+          const prepayDate = this.dateUtils.formatDate(date, this.settingsService.dateFormat);
+          return this.loanService
+            .getLoanPrepayLoanActionTemplate(this.loanId, prepayDate)
+            .pipe(catchError(() => EMPTY));
+        }),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((response: any) => {
+        this.prepayData = response;
+        this.prepayLoanForm.patchValue({ transactionAmount: response.amount });
+        this.isPrepayQuoteReady = true;
+        this.cdr.markForCheck();
       });
   }
 
@@ -214,7 +228,7 @@ export class PrepayLoanComponent extends LoanAccountActionsBaseComponent impleme
    * Submits the prepay loan form
    */
   submitRepayment() {
-    if (this.prepayLoanForm.invalid || this.isSubmitting) {
+    if (this.prepayLoanForm.invalid || this.isSubmitting || !this.isPrepayQuoteReady) {
       return;
     }
     this.isSubmitting = true;

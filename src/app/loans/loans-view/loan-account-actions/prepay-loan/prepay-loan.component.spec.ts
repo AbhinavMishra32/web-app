@@ -263,6 +263,59 @@ describe('PrepayLoanComponent - contract termination', () => {
     expect(component.prepayLoanForm.value.transactionAmount).toBe(contractTerminationTemplate.amount);
   });
 
+  it('keeps the prepay quote for the latest date and waits for it before submitting', () => {
+    const firstQuote = new Subject<any>();
+    const secondQuote = new Subject<any>();
+    loansServiceStub.getLoanPrepayLoanActionTemplate.mockReturnValueOnce(firstQuote).mockReturnValueOnce(secondQuote);
+    const component = createComponent({ ...contractTerminationTemplate, actionName: 'Prepay Loan' });
+    const { transactionDate, transactionAmount } = component.prepayLoanForm.controls;
+
+    transactionDate.setValue(new Date(2024, 1, 20));
+    transactionDate.setValue(new Date(2024, 1, 29));
+    expect(transactionAmount.value).toBeNull();
+    transactionAmount.setValue(84.06);
+    component.submit();
+    expect(loansServiceStub.submitLoanActionButton).not.toHaveBeenCalled();
+
+    secondQuote.next(futureDatedTemplate);
+    firstQuote.next(contractTerminationTemplate);
+
+    expect(loansServiceStub.getLoanPrepayLoanActionTemplate).toHaveBeenLastCalledWith('1', '29 February 2024');
+    expect(component.prepayData).toBe(futureDatedTemplate);
+    expect(transactionAmount.value).toBe(84.53);
+    component.submit();
+    expect(loansServiceStub.submitLoanActionButton).toHaveBeenCalledWith(
+      '1',
+      expect.objectContaining({ transactionDate: '29 February 2024', transactionAmount: 84.53 }),
+      'repayment'
+    );
+  });
+
+  it('ignores prepay quotes after an invalid date and can retry a failed quote', () => {
+    const firstQuote = new Subject<any>();
+    loansServiceStub.getLoanPrepayLoanActionTemplate
+      .mockReturnValueOnce(firstQuote)
+      .mockReturnValueOnce(throwError(() => new Error('Quote failed')))
+      .mockReturnValueOnce(of(futureDatedTemplate));
+    const component = createComponent({ ...contractTerminationTemplate, actionName: 'Prepay Loan' });
+    const { transactionDate, transactionAmount } = component.prepayLoanForm.controls;
+    const validDate = new Date(2024, 1, 29);
+
+    transactionDate.setValue(validDate);
+    transactionDate.setValue(null);
+    firstQuote.next(contractTerminationTemplate);
+    expect(transactionAmount.value).toBeNull();
+    expect(loansServiceStub.getLoanPrepayLoanActionTemplate).toHaveBeenCalledTimes(1);
+
+    transactionDate.setValue(validDate);
+    expect(component.isPrepayQuoteReady).toBe(false);
+    expect(transactionAmount.value).toBeNull();
+
+    transactionDate.setValue(validDate);
+    expect(component.isPrepayQuoteReady).toBe(true);
+    expect(transactionAmount.value).toBe(84.53);
+  });
+
   it('prevents duplicate contract termination submissions while a request is in flight', () => {
     const component = createComponent();
     const inFlight = new Subject<any>();
